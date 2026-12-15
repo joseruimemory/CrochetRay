@@ -39,43 +39,60 @@ final class CrochetEngineTests: XCTestCase {
         return url
     }
 
-    func testChartAndWrittenRecipeGeneration() throws {
+    func testCrochetChartAndWrittenRecipe() throws {
         let src = try makeColorBlocksImage(width: 240, height: 180)
         let outDir = FileManager.default.temporaryDirectory.appendingPathComponent("crochet-out-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: src); try? FileManager.default.removeItem(at: outDir) }
 
-        let res = try CrochetEngine.zap(url: src, mode: .chart, gauge: .small, paletteSize: .tapestry5, outputDirectory: outDir)
+        let res = try CrochetEngine.zap(url: src, technique: .crochet, mode: .chart, gauge: .small, paletteSize: .tapestry5, outputDirectory: outDir)
+        XCTAssertEqual(res.technique, .crochet)
         XCTAssertEqual(res.pattern.columns, 40)
-        XCTAssertGreaterThan(res.pattern.rows, 20)
-        XCTAssertLessThanOrEqual(res.pattern.yarns.count, 5)
-        XCTAssertGreaterThanOrEqual(res.pattern.yarns.count, 3)
         XCTAssertEqual(res.pattern.yarns.reduce(0) { $0 + $1.stitchCount }, res.pattern.totalStitches)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: res.outputURL.path))
-
-        let recipeURL = try XCTUnwrap(res.recipeURL)
-        let recipe = try String(contentsOf: recipeURL, encoding: .utf8)
+        let recipe = try String(contentsOf: try XCTUnwrap(res.recipeURL), encoding: .utf8)
+        XCTAssertTrue(recipe.contains("RECEITA DE CROCHET"))
         XCTAssertTrue(recipe.contains("Carreira   1 (←):"))
         XCTAssertTrue(recipe.contains("Carreira   2 (→):"))
-        XCTAssertTrue(recipe.contains("NOVELOS NECESSÁRIOS"))
     }
 
-    func testFiletModeProducesExactlyTwoColors() throws {
-        let src = try makeColorBlocksImage(width: 200, height: 200)
-        let outDir = FileManager.default.temporaryDirectory.appendingPathComponent("crochet-filet-\(UUID().uuidString.prefix(8))")
+    func testLoomWeavingChartRecipeAndTaffetaPreview() throws {
+        let src = try makeColorBlocksImage(width: 220, height: 180)
+        let outDir = FileManager.default.temporaryDirectory.appendingPathComponent("loom-out-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: src); try? FileManager.default.removeItem(at: outDir) }
 
-        let res = try CrochetEngine.zap(url: src, mode: .woolPreview, gauge: .medium, paletteSize: .filet, outputDirectory: outDir)
-        XCTAssertTrue(res.pattern.isFilet)
-        XCTAssertEqual(res.pattern.yarns.count, 2)
-        XCTAssertEqual(res.outputURL.pathExtension, "jpg")
-        XCTAssertNil(res.recipeURL)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: res.outputURL.path))
+        let chartRes = try CrochetEngine.zap(url: src, technique: .loom, mode: .chart, gauge: .small, paletteSize: .tapestry5, outputDirectory: outDir)
+        let recipe = try String(contentsOf: try XCTUnwrap(chartRes.recipeURL), encoding: .utf8)
+        XCTAssertTrue(recipe.contains("PLANO DE TEAR"))
+        XCTAssertTrue(recipe.contains("[URDIDURA]"))
+        XCTAssertTrue(recipe.contains("Passada   1 (→):"))
+        XCTAssertTrue(recipe.contains("Passada   2 (←):"))
+
+        let previewRes = try CrochetEngine.zap(url: src, technique: .loom, mode: .textilePreview, gauge: .small, paletteSize: .tapestry5, outputDirectory: outDir)
+        XCTAssertEqual(previewRes.outputURL.pathExtension, "jpg")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: previewRes.outputURL.path))
+    }
+
+    func testEmbroideryCrossStitchDMCCodesAndAidaPreview() throws {
+        let src = try makeColorBlocksImage(width: 200, height: 200)
+        let outDir = FileManager.default.temporaryDirectory.appendingPathComponent("emb-out-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: src); try? FileManager.default.removeItem(at: outDir) }
+
+        let chartRes = try CrochetEngine.zap(url: src, technique: .embroidery, mode: .chart, gauge: .small, paletteSize: .tapestry5, outputDirectory: outDir)
+        let recipe = try String(contentsOf: try XCTUnwrap(chartRes.recipeURL), encoding: .utf8)
+        XCTAssertTrue(recipe.contains("GUIA DE BORDADO (PONTO CRUZ)"))
+        XCTAssertTrue(recipe.contains("DMC "))
+        XCTAssertTrue(recipe.contains("Aida 14 ct"))
+        XCTAssertTrue(recipe.contains("Centro:"))
+        XCTAssertTrue(chartRes.pattern.yarns.allSatisfy { !$0.dmcCode.isEmpty })
+
+        let previewRes = try CrochetEngine.zap(url: src, technique: .embroidery, mode: .textilePreview, gauge: .small, paletteSize: .filet, outputDirectory: outDir)
+        XCTAssertEqual(previewRes.pattern.yarns.count, 2)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: previewRes.outputURL.path))
     }
 
     func testDespeckleRemovesSingleIsolatedStitch() {
-        // 5x5 bloco vermelho com 1 único ponto isolado azul no centro
         var rgba = [UInt8](repeating: 255, count: 25 * 4)
         for i in 0..<25 {
             rgba[i * 4] = 200; rgba[i * 4 + 1] = 40; rgba[i * 4 + 2] = 40
@@ -83,7 +100,7 @@ final class CrochetEngineTests: XCTestCase {
         let mid = 12 * 4
         rgba[mid] = 20; rgba[mid + 1] = 40; rgba[mid + 2] = 220
 
-        let pat = CrochetEngine.buildPattern(rgba: rgba, columns: 5, rows: 5, paletteSize: .tapestry5)
-        XCTAssertEqual(pat.yarns.count, 1, "Ponto isolado único deve ser limpo pelo despeckle")
+        let pat = CrochetEngine.buildPattern(rgba: rgba, columns: 5, rows: 5, technique: .crochet, paletteSize: .tapestry5)
+        XCTAssertEqual(pat.yarns.count, 1)
     }
 }

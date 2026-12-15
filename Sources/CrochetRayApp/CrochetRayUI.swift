@@ -157,7 +157,7 @@ struct CRKeycapButtonStyle: ButtonStyle {
             configuration.label
                 .font(.system(size: isCompact ? 10 : 11, weight: .medium))
                 .foregroundColor(fg)
-                .padding(.horizontal, isCompact ? 7 : 10)
+                .padding(.horizontal, isCompact ? 6.5 : 10)
                 .frame(height: isCompact ? 24 : 28)
                 .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(bg))
                 .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(isActive ? CRTheme.ink : CRTheme.hairlineStrong, lineWidth: 1))
@@ -361,11 +361,17 @@ final class CRSoundEngine {
     }
 }
 
-// MARK: - ViewModel (Câmara Temporária + ⌘S 1-Clique Grava Gráfico + Receita TXT)
+// MARK: - ViewModel (Crochet · Tear · Bordar + ⌘S 1-Clique Grava Gráfico + Receita)
 
 @Observable
 @MainActor
 final class CrochetRayViewModel {
+    var selectedTechnique: TextileTechnique = .crochet {
+        didSet {
+            CRSoundEngine.shared.playClick(pitch: selectedTechnique.sonicPitchMultiplier)
+            DesktopCrochetGun.shared.refreshHUD()
+        }
+    }
     var selectedMode: CrochetOutputMode = .chart {
         didSet {
             CRSoundEngine.shared.playClick(pitch: selectedMode == .chart ? 1.08 : 0.94)
@@ -374,7 +380,7 @@ final class CrochetRayViewModel {
     }
     var selectedGauge: CrochetGauge = .medium {
         didSet {
-            CRSoundEngine.shared.playClick(pitch: selectedGauge.sonicPitchMultiplier)
+            CRSoundEngine.shared.playClick(pitch: selectedGauge == .small ? 1.14 : (selectedGauge == .medium ? 1.0 : 0.88))
             DesktopCrochetGun.shared.refreshHUD()
         }
     }
@@ -411,6 +417,12 @@ final class CrochetRayViewModel {
     var canZap: Bool { sourceURL != nil && !isZapping }
     var isSaved: Bool { !savedURLs.isEmpty }
 
+    func selectTechnique(_ t: TextileTechnique) {
+        selectedTechnique = t
+        savedURLs = []
+        if sourceURL != nil { zapCurrent() }
+    }
+
     func selectMode(_ m: CrochetOutputMode) {
         selectedMode = m
         savedURLs = []
@@ -423,15 +435,15 @@ final class CrochetRayViewModel {
         if sourceURL != nil { zapCurrent() }
     }
 
+    func cycleGauge() { selectGauge(selectedGauge.next) }
+
     func selectPalette(_ p: CrochetPaletteSize) {
         selectedPalette = p
         savedURLs = []
         if sourceURL != nil { zapCurrent() }
     }
 
-    func cyclePalette() {
-        selectPalette(selectedPalette.next)
-    }
+    func cyclePalette() { selectPalette(selectedPalette.next) }
 
     func loadSourceURL(_ url: URL, autoFire: Bool = true) {
         guard let ut = UTType(filenameExtension: url.pathExtension), ut.conforms(to: .image) else {
@@ -452,19 +464,23 @@ final class CrochetRayViewModel {
     func zapCurrent() {
         guard let url = sourceURL, !isZapping else { return }
         isZapping = true
+        let technique = selectedTechnique
         let mode = selectedMode
         let gauge = selectedGauge
         let palette = selectedPalette
         let outDir = sessionFolder
 
-        CRSoundEngine.shared.playZap(pitch: gauge.sonicPitchMultiplier)
+        CRSoundEngine.shared.playZap(pitch: technique.sonicPitchMultiplier)
         flashID = UUID()
         showChamberFlash = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.showChamberFlash = false }
 
         Task.detached(priority: .userInitiated) {
             do {
-                let res = try CrochetEngine.zap(url: url, mode: mode, gauge: gauge, paletteSize: palette, outputDirectory: outDir)
+                let res = try CrochetEngine.zap(
+                    url: url, technique: technique, mode: mode,
+                    gauge: gauge, paletteSize: palette, outputDirectory: outDir
+                )
                 let preview = NSImage(contentsOf: res.outputURL)
                 await MainActor.run {
                     self.currentOutputURL = res.outputURL
@@ -475,7 +491,8 @@ final class CrochetRayViewModel {
                     self.lifetimePatterns += 1
                     UserDefaults.standard.set(self.lifetimePatterns, forKey: "crochetray.lifetime")
                     let p = res.pattern
-                    self.statusBanner = "\(p.columns)×\(p.rows) · \(p.yarns.count) novelos"
+                    let unit = technique == .embroidery ? "DMC" : "fios"
+                    self.statusBanner = "\(p.columns)×\(p.rows) · \(p.yarns.count) \(unit)"
                     self.isZapping = false
                 }
             } catch {
@@ -488,13 +505,16 @@ final class CrochetRayViewModel {
     }
 
     func zapDesktopURL(_ url: URL, completion: @escaping @MainActor (Result<CrochetResult, Error>) -> Void) {
+        let technique = selectedTechnique
         let mode = selectedMode
         let gauge = selectedGauge
         let palette = selectedPalette
         Task.detached(priority: .userInitiated) {
             do {
-                // No Desktop/Finder grava directamente ao lado da original
-                let res = try CrochetEngine.zap(url: url, mode: mode, gauge: gauge, paletteSize: palette)
+                let res = try CrochetEngine.zap(
+                    url: url, technique: technique, mode: mode,
+                    gauge: gauge, paletteSize: palette
+                )
                 let orig = NSImage(contentsOf: url)
                 let preview = NSImage(contentsOf: res.outputURL)
                 await MainActor.run {
@@ -507,7 +527,8 @@ final class CrochetRayViewModel {
                     self.savedURLs = [res.outputURL] + (res.recipeURL.map { [$0] } ?? [])
                     self.lifetimePatterns += 1
                     UserDefaults.standard.set(self.lifetimePatterns, forKey: "crochetray.lifetime")
-                    self.statusBanner = "\(res.pattern.columns)×\(res.pattern.rows) · \(res.pattern.yarns.count) novelos"
+                    let unit = technique == .embroidery ? "DMC" : "fios"
+                    self.statusBanner = "\(res.pattern.columns)×\(res.pattern.rows) · \(res.pattern.yarns.count) \(unit)"
                     completion(.success(res))
                 }
             } catch {
@@ -521,7 +542,7 @@ final class CrochetRayViewModel {
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.message = "Escolhe uma imagem para transformar em padrão de crochet"
+        panel.message = "Escolhe uma imagem para transformar em padrão de crochet, tear ou bordado"
         if panel.runModal() == .OK, let url = panel.url {
             loadSourceURL(url, autoFire: true)
         }
@@ -726,38 +747,21 @@ struct CrochetRayView: View {
 
     private var emptyChamber: some View {
         VStack(spacing: 14) {
-            // Símbolo gráfico minimalista de grelha de crochet (3×3 pontos entrelaçados)
             ZStack {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(isDropTargeted ? CRTheme.rayAmber : CRTheme.hairlineStrong, lineWidth: 1)
                     .frame(width: 78, height: 78)
 
-                VStack(spacing: 8) {
-                    ForEach(0..<3, id: \.self) { row in
-                        HStack(spacing: 8) {
-                            ForEach(0..<3, id: \.self) { col in
-                                let filled = (row + col) % 2 == 0
-                                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                                    .fill(filled
-                                          ? (isDropTargeted ? CRTheme.rayVermilion : CRTheme.inkSoft.opacity(0.62))
-                                          : Color.clear)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                                            .strokeBorder(isDropTargeted ? CRTheme.rayAmber : CRTheme.hairlineStrong, lineWidth: 1.1)
-                                    )
-                                    .frame(width: 12, height: 12)
-                            }
-                        }
-                    }
-                }
+                techniqueEmblem
             }
             .frame(width: 84, height: 84)
             .scaleEffect(isDropTargeted ? 1.06 : 1.0)
             .animation(.spring(response: 0.25, dampingFraction: 0.65), value: isDropTargeted)
 
-            Text(vm.selectedMode.shortSpec)
-                .font(.system(size: 10, design: .monospaced))
+            Text(vm.selectedMode.shortSpec(for: vm.selectedTechnique))
+                .font(.system(size: 9.8, design: .monospaced))
                 .foregroundColor(CRTheme.inkMuted)
+                .lineLimit(1)
                 .frame(height: 14)
 
             HStack(spacing: 8) {
@@ -779,6 +783,57 @@ struct CrochetRayView: View {
         .padding(.horizontal, CRTheme.margin)
     }
 
+    @ViewBuilder
+    private var techniqueEmblem: some View {
+        let activeColor = isDropTargeted ? CRTheme.rayVermilion : CRTheme.inkSoft.opacity(0.66)
+        let strokeColor = isDropTargeted ? CRTheme.rayAmber : CRTheme.hairlineStrong
+        switch vm.selectedTechnique {
+        case .crochet:
+            VStack(spacing: 8) {
+                ForEach(0..<3, id: \.self) { row in
+                    HStack(spacing: 8) {
+                        ForEach(0..<3, id: \.self) { col in
+                            let filled = (row + col) % 2 == 0
+                            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                                .fill(filled ? activeColor : Color.clear)
+                                .overlay(RoundedRectangle(cornerRadius: 2.5, style: .continuous).strokeBorder(strokeColor, lineWidth: 1.1))
+                                .frame(width: 12, height: 12)
+                        }
+                    }
+                }
+            }
+        case .loom:
+            // Fios de urdidura verticais + barras de trama horizontais (tafetá)
+            ZStack {
+                HStack(spacing: 11) {
+                    ForEach(0..<4, id: \.self) { _ in
+                        Capsule().fill(strokeColor).frame(width: 2, height: 50)
+                    }
+                }
+                VStack(spacing: 9) {
+                    ForEach(0..<4, id: \.self) { i in
+                        Capsule().fill(i % 2 == 0 ? activeColor : strokeColor).frame(width: 50, height: 4)
+                    }
+                }
+            }
+        case .embroidery:
+            // Cruzes «×» de ponto cruz
+            VStack(spacing: 7) {
+                ForEach(0..<3, id: \.self) { row in
+                    HStack(spacing: 7) {
+                        ForEach(0..<3, id: \.self) { col in
+                            let center = (row == 1 && col == 1)
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10, weight: center ? .heavy : .semibold))
+                                .foregroundColor(center ? CRTheme.rayVermilion : activeColor)
+                                .frame(width: 12, height: 12)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private var artworkStage: some View {
         VStack(spacing: 0) {
             ZStack {
@@ -798,7 +853,6 @@ struct CrochetRayView: View {
                     }
                 }
 
-                // Etiqueta flutuante com amostras reais dos novelos gerados
                 if let pat = vm.currentPattern, !peekingOriginal {
                     VStack {
                         HStack {
@@ -811,12 +865,12 @@ struct CrochetRayView: View {
                                             .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 0.5))
                                     }
                                 }
-                                Text("\(pat.columns)×\(pat.rows)")
-                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                Text("\(pat.technique.title) · \(pat.columns)×\(pat.rows)")
+                                    .font(.system(size: 8.8, weight: .bold, design: .monospaced))
                                     .foregroundColor(.white)
                             }
                             .padding(.horizontal, 8).padding(.vertical, 4)
-                            .background(Capsule().fill(Color.black.opacity(0.70)))
+                            .background(Capsule().fill(Color.black.opacity(0.72)))
                             Spacer()
                         }
                         Spacer()
@@ -827,24 +881,31 @@ struct CrochetRayView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // Barra inferior da câmara (Selector de Novelos + Ficheiro + ORIG + Copiar + Guardar + Limpar)
-            HStack(spacing: 5) {
+            // Barra inferior da câmara: [64P] [5C] + Ficheiro + ORIG + Copiar + Guardar + Limpar
+            HStack(spacing: 4) {
+                Button { vm.cycleGauge() } label: {
+                    Text(vm.selectedGauge.compactTag)
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                }
+                .buttonStyle(CRKeycapButtonStyle(isCompact: true))
+                .help("Largura da malha: 40 / 64 / 96 pontos")
+
                 Button { vm.cyclePalette() } label: {
-                    Text(vm.selectedPalette.shortLabel)
+                    Text(vm.selectedPalette.compactTag)
                         .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                 }
                 .buttonStyle(CRKeycapButtonStyle(isActive: vm.selectedPalette == .filet, isCompact: true))
-                .help("Alternar número de novelos: 2 FILET / 5 CORES / 8 CORES")
+                .help("Cores de fio: 2 (Filet/Bicolor) / 5 / 8 cores")
 
                 Text(vm.sourceURL?.lastPathComponent ?? "")
-                    .font(.system(size: 9.5, design: .monospaced))
+                    .font(.system(size: 9, design: .monospaced))
                     .foregroundColor(CRTheme.inkSoft)
                     .lineLimit(1).truncationMode(.middle)
 
                 Spacer(minLength: 2)
 
                 Button { peekingOriginal.toggle() } label: {
-                    Text(peekingOriginal ? "CROCH" : "ORIG").font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                    Text(peekingOriginal ? "VER" : "ORIG").font(.system(size: 8.5, weight: .semibold, design: .monospaced))
                 }
                 .buttonStyle(CRKeycapButtonStyle(isActive: peekingOriginal, isCompact: true))
 
@@ -906,22 +967,23 @@ struct CrochetRayView: View {
 
             Spacer().frame(height: 16)
 
-            // Row 2 (y = 362...406, 44 pt): 40 PTS | 64 PTS | 96 PTS
+            // Row 2 (y = 362...406, 44 pt): CROCHET | TEAR | BORDAR
             HStack(spacing: 12) {
-                ForEach(CrochetGauge.allCases) { gauge in
-                    let isSelected = vm.selectedGauge == gauge
-                    Button { vm.selectGauge(gauge) } label: {
+                ForEach(TextileTechnique.allCases) { technique in
+                    let isSelected = vm.selectedTechnique == technique
+                    Button { vm.selectTechnique(technique) } label: {
                         VStack(spacing: 2) {
                             HStack(spacing: 4) {
                                 Circle()
                                     .fill(isSelected ? CRTheme.rayVermilion : CRTheme.hairlineStrong)
                                     .frame(width: 5, height: 5)
-                                Text(gauge.title)
-                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                    .tracking(0.5)
+                                Text(technique.title)
+                                    .font(.system(size: 9.8, weight: .bold, design: .monospaced))
+                                    .tracking(0.4)
                                     .foregroundColor(isSelected ? CRTheme.ink : CRTheme.inkSoft)
+                                    .lineLimit(1)
                             }
-                            Text(gauge.subtitle)
+                            Text(technique.subtitle)
                                 .font(.system(size: 8.2, design: .monospaced))
                                 .foregroundColor(CRTheme.inkMuted)
                                 .lineLimit(1)
@@ -946,11 +1008,11 @@ struct CrochetRayView: View {
     private var triggerDeck: some View {
         HStack(spacing: CRTheme.gutter) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(vm.statusBanner != nil ? "CROCHET" : "PADRÕES")
+                Text(vm.selectedTechnique.title)
                     .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
                     .tracking(0.9)
                     .foregroundColor(CRTheme.inkMuted)
-                Text(vm.statusBanner ?? (vm.lifetimePatterns == 0 ? "Pronto · \(vm.selectedPalette.shortLabel)" : "\(vm.lifetimePatterns) gerados"))
+                Text(vm.statusBanner ?? "\(vm.selectedGauge.compactTag) · \(vm.selectedPalette.shortLabel)")
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                     .foregroundColor(CRTheme.ink)
                     .lineLimit(1).truncationMode(.tail)
@@ -972,7 +1034,7 @@ struct CrochetRayView: View {
             .frame(width: CRTheme.twoColWidth)
             .disabled(!vm.canZap)
             .keyboardShortcut(.return, modifiers: .command)
-            .help("Transformar imagem em padrão de crochet (⌘↩)")
+            .help("Transformar imagem em padrão de \(vm.selectedTechnique.title.lowercased()) (⌘↩)")
         }
         .padding(.horizontal, CRTheme.margin)
         .frame(height: 60)
@@ -1050,12 +1112,16 @@ struct CrochetRayApp: App {
                 }
                 .keyboardShortcut("r", modifiers: [.option, .command])
                 Divider()
+                ForEach(TextileTechnique.allCases) { tech in
+                    Button("\(tech.title) · \(tech.subtitle)") { vm.selectTechnique(tech) }
+                }
+                Divider()
                 ForEach(CrochetGauge.allCases) { gauge in
-                    Button("\(gauge.title) · \(gauge.subtitle)") { vm.selectGauge(gauge) }
+                    Button("Largura: \(gauge.title)") { vm.selectGauge(gauge) }
                 }
                 Divider()
                 ForEach(CrochetPaletteSize.allCases) { pal in
-                    Button("Novelos: \(pal.shortLabel)") { vm.selectPalette(pal) }
+                    Button("Cores: \(pal.shortLabel)") { vm.selectPalette(pal) }
                 }
             }
             CommandMenu("Dev") {

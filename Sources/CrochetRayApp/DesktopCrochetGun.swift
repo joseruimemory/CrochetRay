@@ -86,9 +86,10 @@ final class DesktopCrochetGun {
             Task { @MainActor in
                 switch Int(e.keyCode) {
                 case kVK_Escape: DesktopCrochetGun.shared.putDown()
-                case kVK_ANSI_1: DesktopCrochetGun.shared.selectGauge(.small)
-                case kVK_ANSI_2: DesktopCrochetGun.shared.selectGauge(.medium)
-                case kVK_ANSI_3: DesktopCrochetGun.shared.selectGauge(.large)
+                case kVK_ANSI_1: DesktopCrochetGun.shared.selectTechnique(.crochet)
+                case kVK_ANSI_2: DesktopCrochetGun.shared.selectTechnique(.loom)
+                case kVK_ANSI_3: DesktopCrochetGun.shared.selectTechnique(.embroidery)
+                case kVK_ANSI_M: DesktopCrochetGun.shared.cycleGauge()
                 case kVK_ANSI_C: DesktopCrochetGun.shared.cyclePalette()
                 default: break
                 }
@@ -102,8 +103,13 @@ final class DesktopCrochetGun {
         CRSoundEngine.shared.playArm()
     }
 
-    private func selectGauge(_ g: CrochetGauge) {
-        viewModel?.selectGauge(g)
+    private func selectTechnique(_ t: TextileTechnique) {
+        viewModel?.selectTechnique(t)
+        refreshHUD()
+    }
+
+    private func cycleGauge() {
+        viewModel?.cycleGauge()
         refreshHUD()
     }
 
@@ -163,13 +169,13 @@ final class DesktopCrochetGun {
             }
 
             if let url, let vm = self.viewModel {
-                CRSoundEngine.shared.playZap(pitch: vm.selectedGauge.sonicPitchMultiplier)
+                CRSoundEngine.shared.playZap(pitch: vm.selectedTechnique.sonicPitchMultiplier)
                 CRLaserFX.fireCrochetBeam(from: origin, to: point)
                 vm.zapDesktopURL(url) { result in
                     switch result {
                     case .success(let r):
                         let extra = r.recipeURL != nil ? " + receita .txt" : ""
-                        let label = "\(r.pattern.columns)×\(r.pattern.rows) · \(r.pattern.yarns.count) novelos\(extra)"
+                        let label = "\(r.technique.title) · \(r.pattern.columns)×\(r.pattern.rows)\(extra)"
                         CRLaserFX.showTelemetryPill(at: point, text: label)
                         if self.aiming && gen == self.generation {
                             (self.windows.first(where: { $0.frame.contains(point) })?.contentView as? CRAimView)?
@@ -487,11 +493,12 @@ final class CRAimView: NSView {
             return
         }
 
+        let tech = DesktopCrochetGun.shared.viewModel?.selectedTechnique ?? .crochet
         let mode = DesktopCrochetGun.shared.viewModel?.selectedMode ?? .chart
         let gauge = DesktopCrochetGun.shared.viewModel?.selectedGauge ?? .medium
         let pal = DesktopCrochetGun.shared.viewModel?.selectedPalette ?? .tapestry5
-        let titleStr = "CROCHET RAY · \(mode.title.uppercased()) · \(gauge.title) · \(pal.shortLabel)" as NSString
-        let hintStr = "Clica numa imagem · 1/2/3 malha · C cores · Esc pousa" as NSString
+        let titleStr = "\(tech.title) · \(mode.title.uppercased()) · \(gauge.compactTag) · \(pal.compactTag)" as NSString
+        let hintStr = "1/2/3 técnica · M malha · C cores · Esc pousa" as NSString
         let titleAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 11, weight: .bold), .foregroundColor: bone, .kern: 1.0]
         let hintAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11.5, weight: .regular), .foregroundColor: muted]
         let titleW = titleStr.size(withAttributes: titleAttrs).width, hintW = hintStr.size(withAttributes: hintAttrs).width
@@ -528,9 +535,9 @@ final class CRAimView: NSView {
             h.lineWidth = 1.25; h.stroke()
         }
 
+        let tech = DesktopCrochetGun.shared.viewModel?.selectedTechnique ?? .crochet
         let gauge = DesktopCrochetGun.shared.viewModel?.selectedGauge ?? .medium
-        let pal = DesktopCrochetGun.shared.viewModel?.selectedPalette ?? .tapestry5
-        let tag = "\(gauge.title) · \(pal.shortLabel)" as NSString
+        let tag = "\(tech.title) · \(gauge.compactTag)" as NSString
         let tagAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 9, weight: .bold), .foregroundColor: bone, .kern: 0.6]
         let ts = tag.size(withAttributes: tagAttrs)
         let tagRect = NSRect(x: p.x - (ts.width + 10) / 2, y: p.y - r - 24, width: ts.width + 10, height: 15)

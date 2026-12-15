@@ -1,13 +1,16 @@
 # Crochet Ray (`Mk.IX · Rocket-Fin`)
 
-Micro-app de macOS do **Arsenal Ray Guns** que transforma qualquer fotografia num padrão pronto a tecer em crochet (*tapestry crochet*, *C2C* ou *filet crochet*).
+Micro-app de macOS do **Arsenal Ray Guns** que transforma qualquer fotografia num padrão têxtil pronto a executar em **Crochet**, **Tear** ou **Bordado (Ponto Cruz)**.
 
-## Funcionalidades
-- **Quantização limpa para novelos reais:** redução perceptual k-means++ para **2 cores (Filet)**, **5 cores** ou **8 cores** com limpeza automática de pontos isolados (*despeckle*) e nomes de fios em português.
-- **Modo `01 GRELHA`:** gera um gráfico de crochet em alta resolução numerado **de baixo para cima** (carreira 1 em baixo), grelha reforçada a cada 5 e 10 pontos, símbolos geométricos legíveis mesmo impresso a P&B, legenda de novelos com contagem exacta de pontos e metros aproximados de fio — e grava automaticamente a **receita escrita carreira-a-carreira (`.txt`)** com sentido alternado (`←` / `→`).
-- **Modo `02 MALHA`:** simulação visual realista em pontos baixos de lã torcida para ver como a peça vai ficar antes de começar.
-- **3 larguras de malha:** `40 PTS` (pequeno / porta-copos), `64 PTS` (médio / almofada) e `96 PTS` (grande / manta).
-- **Modo Pistola (`⌥⌘R`):** dispara directamente sobre imagens no Desktop e nos 4 modos do Finder.
+## 3 Técnicas Autênticas
+- **CROCHET (`Ponto Baixo` / `Filet`):** gráfico numerado de baixo para cima (`Carreira 1` na base), receita carreira-a-carreira (`←`/`→`), estimativa de metros de fio DK e simulação visual em pontos baixos de lã.
+- **TEAR (`Tafetá`):** cartão de tear com urdidura e passadas de trama de baixo para cima (`Passada 1` na base), cálculo separado de **metros de fio de urdidura** e **metros de trama** por cor, e simulação visual em ponto de tafetá (por cima/por baixo alternado).
+- **BORDAR (`Ponto Cruz`):** gráfico sobre tela **Aida 14 ct** com **setas vermelhas de centro**, **códigos DMC aproximados** e número de meadas de linha Mouliné (8 m · 2 fios), guia linha-a-linha e simulação de cruzes «×» sobre tecido Aida.
+
+## Controlos
+- **Modos:** `01 GRELHA` (PNG imprimível + receita `.txt` ao lado) · `02 MALHA` (simulação realista JPG).
+- **Largura (`40P / 64P / 96P`)** e **Cores (`2C / 5C / 8C`)** na barra da câmara com limpeza automática de pontos soltos (*despeckle*).
+- **Modo Pistola (`⌥⌘R`):** dispara directamente sobre imagens no Desktop e nos 4 modos do Finder (`1/2/3` técnica, `M` malha, `C` cores).
 
 ## Compilar
 ```bash
